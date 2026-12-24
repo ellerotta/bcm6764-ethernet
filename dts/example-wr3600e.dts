@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * How a board file uses bcm6764-ethernet.dtsi, here for the Cudy WR3600E. This
+ * is not a tree to boot from: it has no CPUs, no console and no flash
+ * controller.
+ */
+/dts-v1/;
+
+/ {
+	/* extsw6764 and the OpenWrt hooks look for "BCM96764/R82" in it: on
+	 * this board the WAN jack is port 3 of the external switch */
+	model = "Cudy WR3600E, Broadcom BCM96764/R82";
+	compatible = "cudy,wr3600e-v1", "brcm,bcm96764", "brcm,bcmbca";
+	#address-cells = <1>;
+	#size-cells = <1>;
+	interrupt-parent = <&gic>;
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x00000000 0x20000000>;
+	};
+
+	gic: interrupt-controller@81001000 {
+		compatible = "arm,cortex-a7-gic";
+		reg = <0x81001000 0x1000>, <0x81002000 0x2000>;
+		#interrupt-cells = <3>;
+		interrupt-controller;
+	};
+
+	/* belongs into the partitions of the SPI-NAND. The drivers find the MTD
+	 * device by this label and read the MAC address from it */
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		bdinfo: partition@200000 {
+			label = "bdinfo";
+			reg = <0x200000 0x40000>;
+			read-only;
+		};
+	};
+};
+
+#include "bcm6764-ethernet.dtsi"
+
+/* The LAN's MAC address is at 0xde00, the WAN's is the next one. */
+&sf2_port5 {
+	mtd-mac-address = <&bdinfo 0xde00>;
+};
+
+/*
+ * WR3600: the WAN is the internal PHY.
+ *
+ *	&sf2_port0 {
+ *		mtd-mac-address = <&bdinfo 0xde00>;
+ *		mtd-mac-address-increment = <1>;
+ *		status = "okay";
+ *	};
+ *
+ * WR3600H: the same with &sf2_port6, and &sf2_port0 stays disabled.
+ */
