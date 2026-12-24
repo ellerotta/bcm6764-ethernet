@@ -60,7 +60,7 @@
  * 8-bit "last stage reached" code to a register that survives reset. This is
  * the only observability channel on this board -- it has no UART.
  */
-extern void bcm96764_mark(u8 stage);
+#include "bcm96764-mark.h"
 
 /* ------------------------------------------------------------------ */
 /* stage markers                                                      */

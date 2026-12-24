@@ -58,7 +58,7 @@ int sf2_mdio_c45_write(int prtad, int devad, u16 reg, u16 val);
  * 8-bit stage marker channel exported by arch/arm/mach-bcm/bcm96764.c.
  * Survives a watchdog reset; the values below are the enet66b map.
  */
-extern void bcm96764_mark(u8 stage);
+#include "bcm96764-mark.h"
 
 /* success path, 0x80..0x9f */
 #define E66B_MK_EXTSW_PROBE		0x85	/* extsw probe entered, GPIO mapped   */
