@@ -68,7 +68,6 @@ extern void bcm96764_mark(u8 stage);
 #define E66B_MK_EXTSW_SETUP		0x84	/* unmanaged fwd + port-8 SGMII 2.5G  */
 #define E66B_MK_EXTSW_PORTS		0x83	/* ports 0..3 enabled                 */
 #define E66B_MK_EXTSW_P8_LINK		0x8F	/* switch port 8 (IMP) link up        */
-#define E66B_MK_EXTSW_GPHY_LINK		0x90	/* at least one LAN GPHY link seen    */
 
 #define E66B_MK_SD_PROBE		0x92	/* serdes probe: regs mapped          */
 #define E66B_MK_SD_CORE_RESET		0x88	/* core powered, PMD+uC reset toggled */
@@ -98,7 +97,7 @@ extern void bcm96764_mark(u8 stage);
 #define E66B_MK_ERR_EXTSW_PSEUDO	0xCC	/* pseudo-PHY op timeout              */
 #define E66B_MK_ERR_EXTSW_HWREADY	0xCD	/* port rx-enable wait timeout        */
 #define E66B_MK_ERR_EXTSW_STRAP		0xCE	/* P8_SEL_SGMII strap mismatch (warn) */
-#define E66B_MK_ERR_EXTSW_LINK		0xCF	/* no port-8 / LAN link seen          */
+#define E66B_MK_ERR_EXTSW_LINK		0xCF	/* no port-8 link seen                */
 
 /* --------------------------------------------------------- module API --- */
 
@@ -117,9 +116,11 @@ int serdes6764_speed_set(int core, int mbps);
 /*
  * extsw6764.ko
  *  extsw6764_init() lifts the BCM53134 out of reset, identifies it, software
- *  resets it, configures port 8 for 2.5G SGMII, enables ports 0..3 in
- *  unmanaged forwarding mode and powers up the four LAN GPHYs.
+ *  resets it, configures port 8 for 2.5G SGMII and enables ports 0..3 in
+ *  unmanaged forwarding mode. The four GPHYs stay powered down: the LAN's
+ *  follow the LAN netdev, extsw6764_wan_up() powers up the WR3600E's WAN.
  */
 int extsw6764_init(void);
+void extsw6764_wan_up(void);
 
 #endif /* _ENET66B_H_ */

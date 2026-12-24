@@ -29,6 +29,8 @@
 #include <linux/mutex.h>
 #include <linux/jiffies.h>
 #include <linux/mii.h>
+#include <linux/netdevice.h>
+#include <linux/workqueue.h>
 
 #include "enet66b.h"
 
@@ -86,7 +88,25 @@ MODULE_PARM_DESC(autoinit, "run extsw6764_init() at module load");
 
 static int link_wait_ms = 4000;
 module_param(link_wait_ms, int, 0644);
-MODULE_PARM_DESC(link_wait_ms, "how long to wait for port-8 / LAN link before reporting");
+MODULE_PARM_DESC(link_wait_ms, "how long to wait for port-8 link before reporting");
+
+/*
+ * the lan phys are down from the switch reset until lan_dev is opened, and
+ * whenever it is closed: a client that got an address from the other side of
+ * the wan while no kernel ran sees a link loss and asks again. networkmanager
+ * ignores a loss shorter than 6 s, hence phy_hold_ms
+ */
+static char *lan_dev = "eth1";
+module_param(lan_dev, charp, 0444);
+MODULE_PARM_DESC(lan_dev, "netdev whose open and stop switch the LAN PHYs on and off");
+
+static unsigned int phy_hold_ms = 10000;
+module_param(phy_hold_ms, uint, 0444);
+MODULE_PARM_DESC(phy_hold_ms, "LAN PHYs stay down at least this long after the switch reset");
+
+static unsigned int phy_hold_max_ms = 60000;
+module_param(phy_hold_max_ms, uint, 0444);
+MODULE_PARM_DESC(phy_hold_max_ms, "LAN PHYs go up this long after the switch reset even if lan_dev was not opened");
 
 static int pll_afe = 1;
 module_param(pll_afe, int, 0444);
@@ -156,7 +176,8 @@ module_param(afe17_pre, uint, 0444);
 
 #define BP_MAX_SWITCH_PORTS		8	/* bcm_ethsw_ext.c:18       */
 #define EXTSW_IMP_PORT			8	/* the 2.5G SGMII uplink    */
-#define EXTSW_LAN_PORTS			4	/* MDIO 0..3 = LAN1..LAN4   */
+#define EXTSW_GPHY_PORTS		4	/* MDIO 0..3, the jacks     */
+#define EXTSW_R82_WAN_PORT		3	/* the other boards' WAN is not here */
 #define PBMAP_MIPS			0x100	/* bcm_ethsw_ext.c:165      */
 
 /*
@@ -171,6 +192,15 @@ static void __iomem *gpio_dir;
 static void __iomem *gpio_data;
 static bool gpio_mapped_from_dt;
 static u32 ext_sw_id;
+
+/* PHYs that are switched on together; .up is under extsw_lock */
+struct extsw_phys {
+	struct delayed_work work;
+	unsigned int ports;
+	unsigned int up;
+};
+static struct extsw_phys lan_phys, wan_phys;
+static unsigned long switch_reset_at;		/* jiffies */
 
 /* ------------------------------------------------------ pseudo-PHY I/O -- */
 
@@ -652,6 +682,14 @@ static int probe_set(const char *val, const struct kernel_param *kp)
 }
 module_param_call(probe, probe_set, param_get_int, &probe_dummy, 0644);
 
+/* the wan jack never reaches the lan jacks, not even before cudy-e-wan */
+static u16 extsw_pbvlan(int port)
+{
+	if (wan_phys.ports & BIT(port))
+		return BIT(port) | PBMAP_MIPS;
+	return 0x1ff & ~wan_phys.ports;
+}
+
 static int sw_open(void)
 {
 	u32 val;
@@ -661,7 +699,7 @@ static int sw_open(void)
 
 	for (i = 0; i < BP_MAX_SWITCH_PORTS; i++) {
 		ret = sw_wreg(PAGE_PORT_BASED_VLAN, REG_VLAN_CTRL_P0 + i * 2,
-			      0x1ff /* bring-up: any-to-any (U-Boot: PBMAP_MIPS) */, 2);
+			      extsw_pbvlan(i) /* U-Boot: PBMAP_MIPS */, 2);
 		if (ret)
 			return ret;
 
@@ -762,83 +800,155 @@ static int extsw_gphy_up(int addr)
 		return v;
 	v &= ~BMCR_PDOWN;
 	v |= BMCR_ANENABLE | BMCR_ANRESTART;
-	return sf2_mdio_write(addr, MII_BMCR, (u16)v);
+	ret = sf2_mdio_write(addr, MII_BMCR, (u16)v);
+	if (ret)
+		return ret;
+	v = sf2_mdio_read(addr, MII_BMCR);
+	if (v < 0)
+		return v;
+	return v & BMCR_PDOWN ? -EIO : 0;
 }
 
-static int extsw_gphys_up(void)
+static void extsw_phys_down(struct extsw_phys *p)
 {
-	int i, ret, ok = 0;
+	int i, v, ret;
 
-	for (i = 0; i < EXTSW_LAN_PORTS; i++) {
+	lockdep_assert_held(&extsw_lock);
+	p->up = 0;
+	for (i = 0; i < EXTSW_GPHY_PORTS; i++) {
+		if (!(p->ports & BIT(i)))
+			continue;
+		v = sf2_mdio_read(i, MII_BMCR);
+		ret = v < 0 ? v : sf2_mdio_write(i, MII_BMCR, (u16)(v | BMCR_PDOWN));
+		if (ret)
+			pr_warn(DRV ": GPHY %d power-down failed: %d\n", i, ret);
+	}
+}
+
+/* a phy that did not come up is tried again every second */
+static void extsw_phys_up_work(struct work_struct *work)
+{
+	struct extsw_phys *p = container_of(to_delayed_work(work),
+					    struct extsw_phys, work);
+	int i, ret;
+
+	mutex_lock(&extsw_lock);
+	for (i = 0; i < EXTSW_GPHY_PORTS; i++) {
+		if (!(p->ports & ~p->up & BIT(i)))
+			continue;
 		ret = extsw_gphy_up(i);
 		if (ret)
-			pr_warn(DRV ": GPHY %d (LAN%d) bring-up failed: %d\n",
-				i, i + 1, ret);
+			pr_warn_ratelimited(DRV ": GPHY %d bring-up failed: %d, trying again\n",
+					    i, ret);
 		else
-			ok++;
+			p->up |= BIT(i);
 	}
-	return ok ? 0 : -EIO;
+	if (p->up != p->ports)
+		schedule_delayed_work(&p->work, HZ);
+	else
+		pr_info(DRV ": %s PHYs up, ports 0x%x\n",
+			p == &wan_phys ? "WAN" : "LAN", p->ports);
+	mutex_unlock(&extsw_lock);
 }
+
+/* the lan phys go up ms after the switch reset, or now if that has passed */
+static void extsw_lan_up_at(unsigned int ms)
+{
+	unsigned long now = jiffies;
+	unsigned long at = switch_reset_at + msecs_to_jiffies(ms);
+
+	mod_delayed_work(system_wq, &lan_phys.work,
+			 time_after(at, now) ? at - now : 0);
+}
+
+static int extsw_netdev_event(struct notifier_block *nb, unsigned long event,
+			      void *ptr)
+{
+	struct net_device *ndev = netdev_notifier_info_to_dev(ptr);
+
+	if (!net_eq(dev_net(ndev), &init_net) || strcmp(ndev->name, lan_dev))
+		return NOTIFY_DONE;
+
+	switch (event) {
+	case NETDEV_UP:
+		extsw_lan_up_at(phy_hold_ms);
+		break;
+	case NETDEV_DOWN:
+		cancel_delayed_work_sync(&lan_phys.work);
+		mutex_lock(&extsw_lock);
+		extsw_phys_down(&lan_phys);
+		mutex_unlock(&extsw_lock);
+		/* if the boot does not get to open it again */
+		if (time_before(jiffies, switch_reset_at +
+				msecs_to_jiffies(phy_hold_max_ms)))
+			extsw_lan_up_at(phy_hold_max_ms);
+		break;
+	}
+	return NOTIFY_DONE;
+}
+
+static struct notifier_block extsw_netdev_nb = {
+	.notifier_call = extsw_netdev_event,
+};
+
+/* for cudy-e-wan, once the wan has its own vlan */
+void extsw6764_wan_up(void)
+{
+	if (wan_phys.ports)
+		mod_delayed_work(system_wq, &wan_phys.work, 0);
+}
+EXPORT_SYMBOL_GPL(extsw6764_wan_up);
 
 /* -------------------------------------------------------- link report -- */
 
-static const char *spd_name(u32 spdsts, int port)
-{
-	switch ((spdsts >> (port * 2)) & 3) {
-	case 0:	return "10";
-	case 1:	return "100";
-	case 2:	return "1000";
-	default: return "?";
-	}
-}
-
-static int extsw_report_links(void)
+static int extsw_report_uplink(void)
 {
 	unsigned long deadline = jiffies + msecs_to_jiffies(link_wait_ms);
-	u32 lnk = 0, spd = 0;
-	bool p8 = false, lan = false;
-	int i, ret;
+	u32 lnk = 0;
+	int ret;
 
 	do {
 		ret = sw_rreg(PAGE_STATUS, REG_LNKSTS, 2, &lnk);
 		if (ret)
 			return ret;
-
-		if (!p8 && (lnk & BIT(EXTSW_IMP_PORT))) {
-			p8 = true;
+		if (lnk & BIT(EXTSW_IMP_PORT)) {
 			bcm96764_mark(E66B_MK_EXTSW_P8_LINK);
 			pr_info(DRV ": switch port %d (IMP/SGMII uplink) link UP\n",
 				EXTSW_IMP_PORT);
+			return 0;
 		}
-		if (!lan && (lnk & GENMASK(EXTSW_LAN_PORTS - 1, 0))) {
-			lan = true;
-			bcm96764_mark(E66B_MK_EXTSW_GPHY_LINK);
-		}
-		if (p8 && lan)
-			break;
-
 		msleep(100);
 	} while (time_before(jiffies, deadline));
 
-	ret = sw_rreg(PAGE_STATUS, REG_SPDSTS, 4, &spd);
-	if (ret)
-		spd = 0;
+	pr_warn(DRV ": switch port %d never came up (lnksts=0x%04x)\n",
+		EXTSW_IMP_PORT, lnk);
+	bcm96764_mark(E66B_MK_ERR_EXTSW_LINK);
+	return -ENOLINK;
+}
 
-	for (i = 0; i < EXTSW_LAN_PORTS; i++)
-		pr_info(DRV ": LAN%d (switch port %d): link %s%s%s\n",
-			i + 1, i, (lnk & BIT(i)) ? "UP" : "down",
-			(lnk & BIT(i)) ? " @ " : "",
-			(lnk & BIT(i)) ? spd_name(spd, i) : "");
+/* what forwarded until now: the ports as the boot loader left them */
+static void extsw_report_found(void)
+{
+	u32 ctrl[EXTSW_GPHY_PORTS], map[EXTSW_GPHY_PORTS], lnk, id;
+	int i, v;
 
-	if (!p8) {
-		pr_warn(DRV ": switch port %d never came up (lnksts=0x%04x)\n",
-			EXTSW_IMP_PORT, lnk);
-		bcm96764_mark(E66B_MK_ERR_EXTSW_LINK);
+	v = sf2_mdio_read(PSEUDO_PHY_ADDR, REG_PSEUDO_MII_17);
+	if (v < 0 || v == 0xffff ||
+	    sw_rreg(PAGE_MANAGEMENT, REG_DEVICE_ID, 4, &id) || !id) {
+		pr_info(DRV ": found the switch in reset\n");
+		return;
 	}
-	if (!lan)
-		pr_warn(DRV ": no LAN port link seen (lnksts=0x%04x)\n", lnk);
-
-	return (p8 || lan) ? 0 : -ENOLINK;
+	for (i = 0; i < EXTSW_GPHY_PORTS; i++) {
+		if (sw_rreg(PAGE_CONTROL, PORT_CTRL_PORT + i, 1, &ctrl[i]) ||
+		    sw_rreg(PAGE_PORT_BASED_VLAN, REG_VLAN_CTRL_P0 + i * 2, 2,
+			    &map[i]))
+			return;
+	}
+	if (sw_rreg(PAGE_STATUS, REG_LNKSTS, 2, &lnk))
+		return;
+	pr_info(DRV ": found port ctrl %02x %02x %02x %02x pbvlan %03x %03x %03x %03x link %03x\n",
+		ctrl[0], ctrl[1], ctrl[2], ctrl[3],
+		map[0], map[1], map[2], map[3], lnk);
 }
 
 /* ------------------------------------------------------------- public -- */
@@ -854,6 +964,8 @@ int extsw6764_init(void)
 
 	mutex_lock(&extsw_lock);
 
+	extsw_report_found();
+
 	/* bcm_ethsw_ext.c:564..571: assert 100ms, release, settle 100ms */
 	pr_info(DRV ": Lift external switch (sw1) out of Reset\n");
 	extsw_reset_set(true);
@@ -867,9 +979,15 @@ int extsw6764_init(void)
 		goto out;
 	bcm96764_mark(E66B_MK_EXTSW_SWRESET);
 
+	switch_reset_at = jiffies;
+
 	ret = sw_hw_ready();
 	if (ret)
 		goto out;
+
+	/* the ports forward by default here, before any link can be back */
+	extsw_phys_down(&lan_phys);
+	extsw_phys_down(&wan_phys);
 
 	ret = sw_setup();
 	if (ret)
@@ -881,11 +999,7 @@ int extsw6764_init(void)
 		goto out;
 	bcm96764_mark(E66B_MK_EXTSW_PORTS);
 
-	ret = extsw_gphys_up();
-	if (ret)
-		goto out;
-
-	ret = extsw_report_links();
+	ret = extsw_report_uplink();
 
 out:
 	mutex_unlock(&extsw_lock);
@@ -894,6 +1008,28 @@ out:
 EXPORT_SYMBOL_GPL(extsw6764_init);
 
 /* -------------------------------------------------------------- module -- */
+
+static void __init extsw_board_ports(void)
+{
+	struct device_node *root = of_find_node_by_path("/");
+	const char *model;
+
+	INIT_DELAYED_WORK(&lan_phys.work, extsw_phys_up_work);
+	INIT_DELAYED_WORK(&wan_phys.work, extsw_phys_up_work);
+	if (!of_property_read_string(root, "model", &model) &&
+	    strstr(model, "BCM96764/R82"))
+		wan_phys.ports = BIT(EXTSW_R82_WAN_PORT);
+	lan_phys.ports = GENMASK(EXTSW_GPHY_PORTS - 1, 0) & ~wan_phys.ports;
+	of_node_put(root);
+}
+
+static bool __init extsw_lan_dev_exists(void)
+{
+	struct net_device *ndev = dev_get_by_name(&init_net, lan_dev);
+
+	dev_put(ndev);
+	return ndev;
+}
 
 static int __init extsw6764_module_init(void)
 {
@@ -906,12 +1042,21 @@ static int __init extsw6764_module_init(void)
 	}
 	bcm96764_mark(E66B_MK_EXTSW_PROBE);
 
-	if (!autoinit)
-		return 0;
+	switch_reset_at = jiffies;
+	extsw_board_ports();
+	if (autoinit) {
+		ret = extsw6764_init();
+		if (ret)
+			pr_err(DRV ": bring-up failed: %d\n", ret);
+	}
 
-	ret = extsw6764_init();
-	if (ret)
-		pr_err(DRV ": bring-up failed: %d\n", ret);
+	/* without the netdev nothing would ever switch the phys on */
+	extsw_lan_up_at(extsw_lan_dev_exists() ? phy_hold_max_ms : 0);
+	ret = register_netdevice_notifier(&extsw_netdev_nb);
+	if (ret) {
+		pr_err(DRV ": no netdev notifier (%d), LAN PHYs up now\n", ret);
+		extsw_lan_up_at(0);
+	}
 
 	/* stay loaded either way so the state can be inspected */
 	return 0;
@@ -919,6 +1064,12 @@ static int __init extsw6764_module_init(void)
 
 static void __exit extsw6764_module_exit(void)
 {
+	unregister_netdevice_notifier(&extsw_netdev_nb);
+	cancel_delayed_work_sync(&lan_phys.work);
+	cancel_delayed_work_sync(&wan_phys.work);
+	/* nothing switches the phys on after this */
+	extsw_phys_up_work(&lan_phys.work.work);
+	cancel_delayed_work_sync(&lan_phys.work);
 	extsw_gpio_unmap();
 }
 
