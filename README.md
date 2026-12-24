@@ -88,7 +88,9 @@ make KDIR=/path/to/linux ARCH=arm INSTALL_MOD_PATH=/path/to/rootfs modules_insta
 WR3600H run `./scripts/fetch-firmware.sh blackfin` too and put the file into
 `/lib/firmware` on the router.
 
-I build it with GCC 14.3 against 6.12.123, with no warnings, also with `W=1`.
+I build it with GCC 14.3 against 6.12.123, with no compiler warnings, also with
+`W=1`. OpenWrt's kernel strips the descriptions out of modules
+(`CONFIG_MODULE_STRIPPED`), so there `W=1` says that they are missing.
 With OpenWrt's flag `-fno-caller-saves` the modules are the same machine code
 as in the image on my router. Linux 6.13 and later are not supported yet:
 `hrtimer_init()` and `platform_driver.remove_new`, which later kernels
