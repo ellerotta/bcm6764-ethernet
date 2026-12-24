@@ -731,7 +731,7 @@ static int sp66_src_install(struct sp66 *sp, struct sp66_src *src)
 	return 0;
 }
 
-/* the bit fired on a line of ours other than the one it was installed on */
+/* the bit fired on a requested line other than the one it was installed on */
 static void sp66_src_adopt_line(struct sp66 *sp, struct sp66_src *src)
 {
 	int fired = READ_ONCE(src->fired_line), old = src->line;
@@ -1059,7 +1059,7 @@ static void sp66_irq_work(struct work_struct *work)
 		schedule_delayed_work(&sp->irq_work, SP66_WORK_TICK);
 }
 
-/* read-only snapshot for the log: what the block looked like before us */
+/* read-only snapshot for the log: what the block looked like before this driver */
 static void sp66_irq_dump(struct sp66 *sp)
 {
 	void __iomem *c;
@@ -1550,7 +1550,7 @@ static u16 sp66_rx_avail(struct sp66 *sp, u16 cons)
 }
 
 /*
- * PINDEX ran more than a ring ahead of us: the hardware may have written
+ * PINDEX ran more than a ring ahead: the hardware may have written
  * every slot.  Re-arm all of them (on chip it overwrote word1; in DDR mode
  * the RSBs get the poison back and the slot offset is learned again) and
  * continue at @cons.  A slot the RDMA is writing right now at worst loses
@@ -1879,7 +1879,7 @@ static netdev_tx_t sp66_xmit(struct sk_buff *skb, struct net_device *ndev)
 	if (!sp66_tx_free(sp))
 		sp66_tx_reclaim(sp, 0);
 	if (unlikely(!sp66_tx_free(sp))) {
-		/* the other netdev filled the ring under us: hand the skb back intact */
+		/* the other netdev filled the ring meanwhile: hand the skb back intact */
 		netif_stop_queue(ndev);
 		sp->xs.tx_ring_full++;
 		spin_unlock(&sp->tx_lock);
@@ -2041,7 +2041,7 @@ static enum hrtimer_restart sp66_timer_fn(struct hrtimer *t)
 /* hardware up/down                                                   */
 /* ------------------------------------------------------------------ */
 
-/* UB __sp_init() with our own buffers and ring size */
+/* UB __sp_init() with other buffers and ring size */
 static void sp66_hw_init(struct sp66 *sp)
 {
 	u32 v;
@@ -2234,7 +2234,7 @@ static bool sp66_dma_stop(struct sp66 *sp)
 /*
  * DDR mode keeps the posted buffers (same slot, same address) until remove:
  * if the RDMA's descriptor cache survives disable + RX flush (unknown), a
- * stale entry can then only name a buffer that is still ours and in the ring.
+ * stale entry can then only name a buffer that is still in the ring.
  */
 static void sp66_hw_stop_and_free(struct sp66 *sp)
 {
@@ -2474,7 +2474,7 @@ static void sp66_global_stats(struct sp66 *sp, u64 *data)
 	*d++ = readl(sp->rbuf + RBUF_BP_COUNT);
 	*d++ = readl(sp->tdma + TDMA_FREE_LIST_COUNT);
 	*d++ = readl(sp->tdma + TDMA_RING_COUNT(SP66_TX_RING));
-	/* where RX frames stop: LAN uplink P5 in, IMP out towards us */
+	/* where RX frames stop: LAN uplink P5 in, IMP out towards the SYSTEMPORT */
 	*d++ = sp66_sf2_rd(sp, SF2_MIB(SP66_LAN_PORT, SF2_MIB_RX_OCTETS));
 	*d++ = sp66_sf2_rd(sp, SF2_MIB(SP66_LAN_PORT, SF2_MIB_TX_OCTETS));
 	*d++ = sp66_sf2_rd(sp, SF2_MIB(SP66_IMP_PORT, SF2_MIB_RX_OCTETS));
