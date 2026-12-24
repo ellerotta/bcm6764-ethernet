@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
+ * Derived from Broadcom's bcm_ethsw_impl1.c, bcm_ethsw_phy.c (which has no notice
+ * of its own) and mac_drv_sf2.c:
+ * Copyright 2019 Broadcom Ltd.
+ * Copyright (c) 2016 Broadcom
+ */
+/*
  * BCM6764 SF2 switch core, MDIO master and internal single EGPHY.
  *
  * Port of the U-Boot reference that is known to work on this board:

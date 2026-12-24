@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
+ * Derived from Broadcom's pmc_drv.c, pmc_switch.c and pmc_wlan.c:
+ * Copyright (c) 2013, 2018 Broadcom
+ * Copyright 2019 Broadcom Ltd.
+ */
+/*
  * BCM6764 PMC: BPCM register access over the procmon PMB keyhole, and
  * power-up of the Ethernet switch block.
  *

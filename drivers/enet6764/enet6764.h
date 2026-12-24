@@ -1,5 +1,15 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /*
+ * Register facts and constants from Broadcom's GPL sources:
+ *   pmc.h, pmc_addr.h (6764)     Copyright (c) 2022 Broadcom
+ *   BPCM.h                       Copyright (c) 2013 Broadcom
+ *   bcm_ethsw.h                  Copyright (c) 2013 Broadcom
+ *   ethsw.h                      Copyright 2020 Broadcom Ltd.
+ *   mdio_drv_common.c            Copyright (c) 2016 Broadcom Corporation
+ *   mii_shared.h                 Copyright 2000,2001,2002,2003 Broadcom
+ *                                Corporation, see LICENSES/Broadcom-CFE.txt
+ */
+/*
  * Broadcom BCM6764 (Cudy WR3600) Ethernet bring-up driver for Linux 6.6.
  *
  * Shared definitions for the three compilation units of enet6764.ko:

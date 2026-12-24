@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
+ * Derived from Broadcom's bcm_ethsw_ext.c and phy_drv_mii.c:
+ * Copyright 2019 Broadcom Ltd.
+ * Copyright (c) 2015 Broadcom Corporation
+ * Constants from mii_shared.h: Copyright 2000,2001,2002,2003 Broadcom
+ * Corporation, see LICENSES/Broadcom-CFE.txt
+ */
+/*
  * extsw6764.c - bring-up of the external BCM53134-class switch hanging off
  *               the BCM6764's SF2 port 5 (2.5G SGMII / XFI serdes core 0).
  *

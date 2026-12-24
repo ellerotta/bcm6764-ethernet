@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
+ * Derived from Broadcom's phy_drv_146class_serdes.c, merlin16_shortfin_config.c,
+ * M1_merlin.h, serdes_access.c and serdes_access_6764.h:
+ * Copyright (c) 2016, 2017 Broadcom Corporation
+ */
+/*
  * serdes6764.c - Merlin16 "shortfin" serdes bring-up for the BCM6764,
  *                core 0 / lane 0, forced 2500Base-X towards the external
  *                BCM53134 switch.

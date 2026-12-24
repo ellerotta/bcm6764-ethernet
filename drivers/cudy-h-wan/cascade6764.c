@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
+ * Derived from Broadcom's phy_drv_ext3.c:
+ * Copyright (c) 2015 Broadcom Corporation
+ */
+/*
  * cascade6764 - the external 2.5G "cascade" copper PHY that carries the WAN
  * on the Cudy WR3600H (R69).
  *

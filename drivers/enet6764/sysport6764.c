@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
+ * Derived from Broadcom's bcmbca_sysport_v2.c:
+ * Copyright 2019 Broadcom Ltd.
+ */
+/*
  * BCM6764 SYSTEMPORT v2.1 MAC + netdev, and the module entry point for
  * enet6764.ko.
  *
