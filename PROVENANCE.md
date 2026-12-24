@@ -2,8 +2,9 @@
 
 I put this together for my own router. This file says for every part who wrote
 it, what it was written from, under which licence it is, and why I think it may
-be published here. If you see your work here without the credit it needs, or
-think that something should not be here, please open an issue.
+be published here. "Me" in it is Ioann Mel'nikov. If you see your work here
+without the credit it needs, or think that something should not be here, please
+open an issue.
 
 ## The sources
 

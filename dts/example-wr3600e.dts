@@ -3,6 +3,8 @@
  * How a board file uses bcm6764-ethernet.dtsi, here for the Cudy WR3600E. This
  * is not a tree to boot from: it has no CPUs, no console and no flash
  * controller.
+ *
+ * Copyright (C) 2026 Ioann Mel'nikov
  */
 /dts-v1/;
 

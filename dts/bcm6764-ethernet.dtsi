@@ -7,6 +7,8 @@
  * The compatible strings, reg-names and the odd property names are those of
  * the stock device tree, so a tree taken from the stock firmware works too.
  * They are not a reviewed binding.
+ *
+ * Copyright (C) 2026 Ioann Mel'nikov
  */
 / {
 	pmc@ffb20000 {

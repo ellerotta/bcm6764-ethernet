@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Ioann Mel'nikov
 include $(TOPDIR)/rules.mk
 include $(INCLUDE_DIR)/kernel.mk
 

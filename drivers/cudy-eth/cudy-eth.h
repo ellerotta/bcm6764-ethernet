@@ -2,6 +2,8 @@
 /*
  * BCM6764 SYSTEMPORT v2.1 datapath driver - register map and constants.
  *
+ * Copyright (C) 2026 Ioann Mel'nikov
+ *
  * Sources quoted below:
  *   XB  = Broadcom's 6764_crossbow.h (struct sysport, offsets relative to the
  *         block base 0x80340000; its absolute 0x80498xxx comments are wrong

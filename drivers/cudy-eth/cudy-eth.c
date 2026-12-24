@@ -2,6 +2,8 @@
 /*
  * cudy-eth - BCM6764 SYSTEMPORT v2.1 Ethernet datapath.
  *
+ * Copyright (C) 2026 Ioann Mel'nikov
+ *
  * Replaces only the SYSTEMPORT part of enet6764.ko (sysport6764.c); enet6764
  * stays loaded for the PMC, MDIO and Wi-Fi power. It is loaded after the old
  * driver has been unbound from "brcm,bcmbca-systemport-v2.0", so it redoes

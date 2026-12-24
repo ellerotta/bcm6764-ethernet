@@ -3,6 +3,8 @@
  * cudy-e-wan - WAN/LAN separation on the external BCM53134 for the Cudy WR3600E
  * (board BCM96764/R82).
  *
+ * Copyright (C) 2026 Ioann Mel'nikov
+ *
  * On the WR3600 (R77) the WAN jack is the SoC's internal GPHY (SF2 port 0) and
  * enet6764 split=1 turns it into its own netdev (eth0). The WR3600E has no
  * such jack: its SoC GPHY port is disabled in the stock device tree and all

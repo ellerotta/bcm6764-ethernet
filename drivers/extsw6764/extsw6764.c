@@ -5,6 +5,8 @@
  * Copyright (c) 2015 Broadcom Corporation
  * Constants from mii_shared.h: Copyright 2000,2001,2002,2003 Broadcom
  * Corporation, see LICENSES/Broadcom-CFE.txt
+ * WAN fence and switching of the LAN PHYs:
+ * Copyright (C) 2026 Ioann Mel'nikov
  */
 /*
  * extsw6764.c - bring-up of the external BCM53134-class switch hanging off
