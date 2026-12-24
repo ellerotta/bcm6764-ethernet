@@ -506,6 +506,12 @@ void sf2_6764_close(struct sf2_6764 *sf2);	/* mirrors bcm_ethsw_close() */
 int sf2_6764_mdio_read(struct sf2_6764 *sf2, int phy, int reg);
 int sf2_6764_mdio_write(struct sf2_6764 *sf2, int phy, int reg, u16 val);
 
+int sf2_6764_force_port_state(int port, int mbps, bool link);
+int sf2_mdio_read(int phy_addr, int reg);
+int sf2_mdio_write(int phy_addr, int reg, u16 val);
+int sf2_mdio_c45_read(int phy, int dev, int reg);
+int sf2_mdio_c45_write(int phy, int dev, int reg, u16 val);
+
 extern struct platform_driver pmc6764_driver;
 extern struct platform_driver sf2_6764_driver;
 extern struct platform_driver sysport6764_driver;

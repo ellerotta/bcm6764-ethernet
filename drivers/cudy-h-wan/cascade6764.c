@@ -37,7 +37,7 @@
 #include <linux/firmware.h>
 #include <linux/device.h>
 #include <linux/workqueue.h>
-#include <asm/unaligned.h>
+#include <linux/unaligned.h>
 
 #define DRV "cascade6764"
 

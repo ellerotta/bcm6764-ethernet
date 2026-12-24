@@ -112,6 +112,7 @@ extern void bcm96764_mark(u8 stage);
  */
 int serdes6764_init_2p5g(void);
 int serdes6764_link_up(void);
+int serdes6764_speed_set(int core, int mbps);
 
 /*
  * extsw6764.ko
