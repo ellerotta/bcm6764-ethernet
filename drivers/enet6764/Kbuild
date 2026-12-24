@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
+obj-m += enet6764.o
+enet6764-y := pmc6764.o sf2_6764.o sysport6764.o
+ccflags-y += -I$(src)/../include

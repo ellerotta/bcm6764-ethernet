@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-2.0-only
+obj-m += serdes6764.o
+ccflags-y += -I$(src)/../include
